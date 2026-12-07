@@ -1,0 +1,31 @@
+name: Build Latest APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Unzip newest upload
+        run: |
+          f=$(git log -1 --diff-filter=AM --name-only --pretty=format: -- '*.zip' | grep . | head -n 1)
+          echo "Using $f"
+          unzip -o "$f"
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: "8.9"}
+      - name: Build APK
+        working-directory: LiveAIChat
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee log.txt
+      - name: Show error
+        if: failure()
+        working-directory: LiveAIChat
+        run: |
+          grep -E -A4 "What went wrong|error:" log.txt | grep -v '^--' | head -n 9 | while IFS= read -r l; do echo "::error::$l"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Latest-APK
+          path: LiveAIChat/app/build/outputs/apk/debug/app-debug.apk
